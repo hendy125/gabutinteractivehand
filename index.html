@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>I Love You - Hand Gesture Detector</title>
+    <!-- MediaPipe Hands Classic (lebih stabil) -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils@0.3/control_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils@0.3/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4/hands.js" crossorigin="anonymous"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: linear-gradient(135deg, #0f0c29 0%, #302b63 50%, #24243e 100%);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow-x: hidden;
+            color: white;
+        }
+
+        /* Header */
+        .header {
+            text-align: center;
+            padding: 20px;
+            z-index: 10;
+        }
+
+        .header h1 {
+            font-size: 2.2rem;
+            background: linear-gradient(90deg, #ff6b6b, #ff8e8e, #ff69b4, #ff1493);
+            background-size: 200% auto;
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            animation: gradient-shift 3s ease infinite;
+            margin-bottom: 8px;
+        }
+
+        .header p {
+            color: rgba(255, 255, 255, 0.7);
+            font-size: 0.95rem;
+        }
+
+        @keyframes gradient-shift {
+            0% { background-position: 0% center; }
+            50% { background-position: 100% center; }
+            100% { background-position: 0% center; }
+        }
+
+        /* Main container */
+        .main-container {
+            display: flex;
+            gap: 25px;
+            align-items: flex-start;
+            padding: 0 20px 20px;
+            max-width: 1200px;
+            width: 100%;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        /* Camera section */
+        .camera-section {
+            position: relative;
+            border-radius: 20px;
+            overflow: hidden;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+            border: 2px solid rgba(255, 105, 180, 0.3);
+            background: #000;
+        }
+
+        #input_video {
+            display: block;
+            width: 640px;
+            height: 480px;
+            transform: scaleX(-1);
+            object-fit: cover;
+        }
+
+        #output_canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 640px;
+            height: 480px;
+            transform: scaleX(-1);
+            pointer-events: none;
+        }
+
+        /* Status overlay */
+        .status-overlay {
+            position: absolute;
+            top: 15px;
+            left: 15px;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 10px 20px;
+            border-radius: 25px;
+            font-size: 0.9rem;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            backdrop-filter: blur(10px);
+            z-index: 20;
+        }
+
+        .status-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: #ff4757;
+            animation: pulse-dot 1.5s infinite;
+        }
+
+        .status-dot.active {
+            background: #2ed573;
+        }
+
+        @keyframes pulse-dot {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        /* Result section */
+        .result-section {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 15px;
+            min-width: 300px;
+            max-width: 380px;
+        }
+
+        /* I Love You Animation Container */
+        .ily-container {
+            width: 320px;
+            height: 320px;
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(255, 255, 255, 0.03);
+            border-radius: 50%;
+            border: 1px solid rgba(255, 105, 180, 0.15);
+        }
+
+        /* Animated hand SVG */
+        .ily-hand {
+            width: 240px;
+            height: 300px;
+            opacity: 0;
+            transform: scale(0.3);
+            transition: all 0.6s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+        }
+
+        .ily-hand.active {
+            opacity: 1;
+            transform: scale(1);
+        }
+
+        .ily-hand svg {
+            width: 100%;
+            height: 100%;
+            filter: drop-shadow(0 0 25px rgba(255, 105, 180, 0.5));
+        }
+
+        .hand-fill {
+            fill: #ff6b6b;
+            stroke: #ff4757;
+            stroke-width: 2;
+            transition: fill 0.3s ease;
+        }
+
+        .ily-hand.active .hand-fill {
+            fill: #ff4757;
+            animation: hand-glow 1.5s ease-in-out infinite;
+        }
+
+        @keyframes hand-glow {
+            0%, 100% { filter: drop-shadow(0 0 15px rgba(255, 107, 107, 0.5)); }
+            50% { filter: drop-shadow(0 0 35px rgba(255, 20, 147, 0.7)); }
+        }
+
+        /* Finger wave animations when detected */
+        .finger-anim {
+            transform-origin: bottom center;
+        }
+
+        .ily-hand.active .thumb-anim { animation: thumb-wave 1.5s ease-in-out infinite; }
+        .ily-hand.active .index-anim { animation: index-wave 1.5s ease-in-out infinite 0.1s; }
+        .ily-hand.active .middle-anim { animation: middle-wave 1.5s ease-in-out infinite 0.2s; }
+        .ily-hand.active .ring-anim { animation: ring-wave 1.5s ease-in-out infinite 0.3s; }
+        .ily-hand.active .pinky-anim { animation: pinky-wave 1.5s ease-in-out infinite 0.4s; }
+
+        @keyframes thumb-wave {
+            0%, 100% { transform: rotate(0deg); }
+            50% { transform: rotate(-10deg); }
+        }
+        @keyframes index-wave {
+            0%, 100% { transform: rotate(0deg); }
+            50% { transform: rotate(8deg); }
+        }
+        @keyframes middle-wave {
+            0%, 100% { transform: rotate(0deg); }
+            50% { transform: rotate(-5deg); }
+        }
+        @keyframes ring-wave {
+            0%, 100% { transform: rotate(0deg); }
+            50% { transform: rotate(6deg); }
+        }
+        @keyframes pinky-wave {
+            0%, 100% { transform: rotate(0deg); }
+            50% { transform: rotate(-8deg); }
+        }
+
+        /* I Love You Text */
+        .ily-text {
+            font-size: 2.5rem;
+            font-weight: 800;
+            background: linear-gradient(90deg, #ff6b6b, #ff8e8e, #ff69b4, #ff1493, #ff6b6b);
+            background-size: 200% auto;
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            opacity: 0;
+            transform: translateY(20px);
+            transition: all 0.5s ease;
+            text-align: center;
+        }
+
+        .ily-text.active {
+            opacity: 1;
+            transform: translateY(0);
+            animation: gradient-shift 2s ease infinite;
+        }
+
+        /* Hearts explosion */
+        .hearts-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            overflow: hidden;
+            border-radius: 50%;
+        }
+
+        .heart-particle {
+            position: absolute;
+            font-size: 24px;
+            opacity: 0;
+            animation: heart-explode 2s ease-out forwards;
+        }
+
+        @keyframes heart-explode {
+            0% {
+                opacity: 1;
+                transform: translate(0, 0) scale(0.5);
+            }
+            100% {
+                opacity: 0;
+                transform: translate(var(--tx), var(--ty)) scale(1.5);
+            }
+        }
+
+        /* Instruction panel */
+        .instruction-panel {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 105, 180, 0.2);
+            border-radius: 15px;
+            padding: 18px;
+            width: 100%;
+        }
+
+        .instruction-panel h3 {
+            color: #ff69b4;
+            margin-bottom: 12px;
+            font-size: 1.1rem;
+        }
+
+        .instruction-panel ul {
+            list-style: none;
+            padding: 0;
+        }
+
+        .instruction-panel li {
+            padding: 6px 0;
+            color: rgba(255, 255, 255, 0.85);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.9rem;
+        }
+
+        .instruction-panel li::before {
+            content: '👉';
+        }
+
+        .instruction-panel .note {
+            margin-top: 12px;
+            padding-top: 12px;
+            border-top: 1px solid rgba(255, 105, 180, 0.15);
+            font-size: 0.8rem;
+            color: rgba(255, 255, 255, 0.5);
+            line-height: 1.5;
+        }
+
+        /* Loading screen */
+        .loading-screen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(135deg, #0f0c29 0%, #302b63 50%, #24243e 100%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+            transition: opacity 0.6s ease;
+        }
+
+        .loading-screen.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .loader {
+            width: 60px;
+            height: 60px;
+            border: 4px solid rgba(255, 105, 180, 0.3);
+            border-top-color: #ff69b4;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-bottom: 20px;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        /* Confidence bar */
+        .confidence-bar {
+            width: 100%;
+            height: 6px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 3px;
+            overflow: hidden;
+            margin-top: 5px;
+        }
+
+        .confidence-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #ff6b6b, #ff69b4);
+            border-radius: 3px;
+            transition: width 0.3s ease;
+            width: 0%;
+        }
+
+        .confidence-label {
+            font-size: 0.8rem;
+            color: rgba(255, 255, 255, 0.6);
+            margin-top: 8px;
+            text-align: center;
+        }
+
+        /* Responsive */
+        @media (max-width: 1100px) {
+            .main-container {
+                flex-direction: column;
+                align-items: center;
+            }
+            #input_video, #output_canvas {
+                width: 100%;
+                max-width: 640px;
+                height: auto;
+            }
+        }
+
+        @media (max-width: 600px) {
+            .header h1 { font-size: 1.6rem; }
+            .ily-container { width: 260px; height: 260px; }
+            .ily-hand { width: 180px; height: 230px; }
+            .ily-text { font-size: 1.8rem; }
+            .camera-section { width: 100%; }
+            #input_video, #output_canvas { width: 100%; height: auto; }
+        }
+    </style>
+<base target="_blank">
+</head>
+<body>
+    <!-- Loading Screen -->
+    <div class="loading-screen" id="loadingScreen">
+        <div class="loader"></div>
+        <p>Memuat model MediaPipe Hands...</p>
+        <p style="font-size: 0.8rem; margin-top: 10px; color: rgba(255,255,255,0.5);">Mohon izinkan akses kamera saat diminta</p>
+    </div>
+
+    <!-- Header -->
+    <div class="header">
+        <h1>🤟 I Love You Detector</h1>
+        <p>Tunjukkan gerakan tangan "I Love You" (ASL) ke kamera</p>
+    </div>
+
+    <!-- Main Container -->
+    <div class="main-container">
+        <!-- Camera Section -->
+        <div class="camera-section">
+            <video id="input_video" autoplay playsinline muted></video>
+            <canvas id="output_canvas"></canvas>
+            <div class="status-overlay">
+                <div class="status-dot" id="statusDot"></div>
+                <span id="statusText">Menunggu tangan...</span>
+            </div>
+        </div>
+
+        <!-- Result Section -->
+        <div class="result-section">
+            <!-- I Love You Animation -->
+            <div class="ily-container" id="ilyContainer">
+                <div class="hearts-container" id="heartsContainer"></div>
+                <div class="ily-hand" id="ilyHand">
+                    <svg viewBox="0 0 200 280" xmlns="http://www.w3.org/2000/svg">
+                        <!-- Wrist -->
+                        <path class="hand-fill" d="M70 220 L70 270 L130 270 L130 220 Z" />
+                        <!-- Palm -->
+                        <ellipse class="hand-fill" cx="100" cy="200" rx="45" ry="35" />
+                        <!-- Thumb (bent for ILY) -->
+                        <g class="finger-anim thumb-anim">
+                            <path class="hand-fill" d="M65 190 Q40 170 35 150 Q30 130 45 125 Q55 120 60 140 Q65 160 75 180 Z" />
+                            <ellipse class="hand-fill" cx="40" cy="130" rx="12" ry="10" />
+                        </g>
+                        <!-- Index Finger (UP for I) -->
+                        <g class="finger-anim index-anim">
+                            <rect class="hand-fill" x="72" y="60" width="18" height="110" rx="9" />
+                            <ellipse class="hand-fill" cx="81" cy="60" rx="10" ry="10" />
+                        </g>
+                        <!-- Middle Finger (UP for L) -->
+                        <g class="finger-anim middle-anim">
+                            <rect class="hand-fill" x="92" y="40" width="18" height="130" rx="9" />
+                            <ellipse class="hand-fill" cx="101" cy="40" rx="10" ry="10" />
+                        </g>
+                        <!-- Ring Finger (DOWN for Y) -->
+                        <g class="finger-anim ring-anim">
+                            <rect class="hand-fill" x="112" y="120" width="18" height="50" rx="9" />
+                            <ellipse class="hand-fill" cx="121" cy="120" rx="10" ry="10" />
+                        </g>
+                        <!-- Pinky (UP for Y) -->
+                        <g class="finger-anim pinky-anim">
+                            <rect class="hand-fill" x="132" y="70" width="16" height="100" rx="8" />
+                            <ellipse class="hand-fill" cx="140" cy="70" rx="9" ry="9" />
+                        </g>
+                        <!-- Palm lines -->
+                        <path d="M85 185 Q100 195 115 185" stroke="rgba(255,255,255,0.3)" stroke-width="1.5" fill="none" />
+                        <path d="M80 200 Q100 210 120 200" stroke="rgba(255,255,255,0.2)" stroke-width="1" fill="none" />
+                    </svg>
+                </div>
+            </div>
+
+            <div class="ily-text" id="ilyText">I LOVE YOU</div>
+
+            <div class="confidence-bar">
+                <div class="confidence-fill" id="confidenceFill"></div>
+            </div>
+            <div class="confidence-label" id="confidenceLabel">Confidence: 0%</div>
+
+            <!-- Instructions -->
+            <div class="instruction-panel">
+                <h3>📖 Cara Membuat Gerakan ILY:</h3>
+                <ul>
+                    <li>Telunjuk (Index) → <strong>Terbuka ↑</strong></li>
+                    <li>Jari Tengah → <strong>Terbuka ↑</strong></li>
+                    <li>Jari Manis → <strong>Tertutup ↓</strong></li>
+                    <li>Kelingking → <strong>Terbuka ↑</strong></li>
+                    <li>Ibu Jari → <strong>Tertutup ↓</strong></li>
+                </ul>
+                <div class="note">
+                    💡 Pastikan tangan menghadap kamera dengan pencahayaan yang cukup. Jarak ideal 30-60 cm dari kamera.
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==================== DOM ELEMENTS ====================
+        const videoElement = document.getElementById('input_video');
+        const canvasElement = document.getElementById('output_canvas');
+        const canvasCtx = canvasElement.getContext('2d');
+        const loadingScreen = document.getElementById('loadingScreen');
+        const statusDot = document.getElementById('statusDot');
+        const statusText = document.getElementById('statusText');
+        const ilyHand = document.getElementById('ilyHand');
+        const ilyText = document.getElementById('ilyText');
+        const confidenceFill = document.getElementById('confidenceFill');
+        const confidenceLabel = document.getElementById('confidenceLabel');
+        const heartsContainer = document.getElementById('heartsContainer');
+
+        // ==================== STATE ====================
+        let ilyDetected = false;
+        let lastHeartTime = 0;
+        let hands = null;
+        let camera = null;
+
+        // ==================== ILY GESTURE DETECTION ====================
+        function detectILYGesture(landmarks) {
+            // landmarks: array of 21 points {x, y, z}
+            // 0: wrist
+            // 4: thumb tip, 3: thumb ip, 2: thumb mcp
+            // 8: index tip, 6: index pip
+            // 12: middle tip, 10: middle pip
+            // 16: ring tip, 14: ring pip
+            // 20: pinky tip, 18: pinky pip
+
+            const wrist = landmarks[0];
+
+            // Helper: is finger extended (tip above PIP joint, remember y increases downward)
+            const isExtended = (tipIdx, pipIdx) => landmarks[tipIdx].y < landmarks[pipIdx].y;
+
+            // Check each finger
+            const indexUp = isExtended(8, 6);
+            const middleUp = isExtended(12, 10);
+            const ringUp = isExtended(16, 14);
+            const pinkyUp = isExtended(20, 18);
+
+            // Thumb: check if thumb tip is to the side (folded) vs extended
+            // For ILY, thumb should be folded across palm
+            // Simple check: thumb tip y > thumb ip y (folded down)
+            const thumbFolded = landmarks[4].y > landmarks[3].y;
+
+            // ILY = Index UP + Middle UP + Ring DOWN + Pinky UP + Thumb folded
+            const isILY = indexUp && middleUp && !ringUp && pinkyUp && thumbFolded;
+
+            // Confidence calculation
+            let confidence = 0;
+            if (indexUp) confidence += 0.2;
+            if (middleUp) confidence += 0.2;
+            if (!ringUp) confidence += 0.2;
+            if (pinkyUp) confidence += 0.2;
+            if (thumbFolded) confidence += 0.2;
+
+            // Debug info (optional)
+            // console.log({indexUp, middleUp, ringUp, pinkyUp, thumbFolded, isILY, confidence});
+
+            return { isILY, confidence };
+        }
+
+        // ==================== DRAWING ====================
+        function drawResults(results) {
+            canvasCtx.save();
+            canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                for (const landmarks of results.multiHandLandmarks) {
+                    // Draw connectors
+                    drawConnectors(canvasCtx, landmarks, HAND_CONNECTIONS,
+                        {color: 'rgba(255, 105, 180, 0.6)', lineWidth: 3});
+
+                    // Draw landmarks
+                    drawLandmarks(canvasCtx, landmarks,
+                        {color: '#ff6b6b', lineWidth: 2, radius: 5});
+
+                    // Highlight fingertips
+                    const tips = [4, 8, 12, 16, 20];
+                    for (const idx of tips) {
+                        const point = landmarks[idx];
+                        canvasCtx.beginPath();
+                        canvasCtx.arc(
+                            point.x * canvasElement.width,
+                            point.y * canvasElement.height,
+                            8, 0, 2 * Math.PI
+                        );
+                        canvasCtx.fillStyle = '#ff4757';
+                        canvasCtx.fill();
+                        canvasCtx.strokeStyle = '#fff';
+                        canvasCtx.lineWidth = 2;
+                        canvasCtx.stroke();
+                    }
+                }
+            }
+            canvasCtx.restore();
+        }
+
+        // ==================== HEART PARTICLES ====================
+        function createHeartBurst() {
+            const heartEmojis = ['❤️', '💖', '💕', '💗', '💝', '💘', '💓', '💞'];
+
+            for (let i = 0; i < 12; i++) {
+                const heart = document.createElement('div');
+                heart.className = 'heart-particle';
+                heart.textContent = heartEmojis[Math.floor(Math.random() * heartEmojis.length)];
+
+                const angle = (Math.PI * 2 * i) / 12;
+                const distance = 60 + Math.random() * 100;
+                const tx = Math.cos(angle) * distance;
+                const ty = Math.sin(angle) * distance - 40;
+
+                heart.style.setProperty('--tx', `${tx}px`);
+                heart.style.setProperty('--ty', `${ty}px`);
+                heart.style.left = '50%';
+                heart.style.top = '50%';
+                heart.style.animationDelay = `${Math.random() * 0.3}s`;
+
+                heartsContainer.appendChild(heart);
+
+                setTimeout(() => heart.remove(), 2000);
+            }
+        }
+
+        // ==================== UPDATE UI ====================
+        function updateUI(detected, confidence) {
+            confidenceFill.style.width = `${confidence * 100}%`;
+            confidenceLabel.textContent = `Confidence: ${Math.round(confidence * 100)}%`;
+
+            if (detected) {
+                statusDot.classList.add('active');
+                statusText.textContent = '🤟 I Love You Terdeteksi!';
+
+                if (!ilyDetected) {
+                    ilyDetected = true;
+                    ilyHand.classList.add('active');
+                    ilyText.classList.add('active');
+                    createHeartBurst();
+                    lastHeartTime = Date.now();
+                } else if (Date.now() - lastHeartTime > 2500) {
+                    createHeartBurst();
+                    lastHeartTime = Date.now();
+                }
+            } else {
+                statusDot.classList.remove('active');
+                statusText.textContent = confidence > 0.3 ? '✋ Tangan Terdeteksi' : 'Menunggu tangan...';
+
+                if (ilyDetected) {
+                    ilyDetected = false;
+                    ilyHand.classList.remove('active');
+                    ilyText.classList.remove('active');
+                }
+            }
+        }
+
+        // ==================== MAIN CALLBACK ====================
+        function onResults(results) {
+            drawResults(results);
+
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                const { isILY, confidence } = detectILYGesture(results.multiHandLandmarks[0]);
+                updateUI(isILY, confidence);
+            } else {
+                updateUI(false, 0);
+            }
+        }
+
+        // ==================== INITIALIZATION ====================
+        async function init() {
+            try {
+                // Initialize MediaPipe Hands
+                hands = new Hands({locateFile: (file) => {
+                    return `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4/${file}`;
+                }});
+
+                hands.setOptions({
+                    maxNumHands: 1,
+                    modelComplexity: 1,
+                    minDetectionConfidence: 0.5,
+                    minTrackingConfidence: 0.5
+                });
+
+                hands.onResults(onResults);
+
+                // Setup camera
+                camera = new Camera(videoElement, {
+                    onFrame: async () => {
+                        await hands.send({image: videoElement});
+                    },
+                    width: 640,
+                    height: 480
+                });
+
+                // Start camera
+                await camera.start();
+
+                // Set canvas size
+                canvasElement.width = 640;
+                canvasElement.height = 480;
+
+                // Hide loading screen
+                loadingScreen.classList.add('hidden');
+
+            } catch (error) {
+                console.error("Error initializing:", error);
+                loadingScreen.innerHTML = `
+                    <p style="color: #ff6b6b; margin-bottom: 10px;">Error: ${error.message}</p>
+                    <p style="font-size: 0.85rem; color: rgba(255,255,255,0.7); max-width: 400px; text-align: center; line-height: 1.5;">
+                        Pastikan:<br>
+                        1. Browser mendukung WebGL (Chrome/Edge/Firefox terbaru)<br>
+                        2. Kamera diizinkan saat diminta<br>
+                        3. Buka melalui localhost atau HTTPS (bukan file://)
+                    </p>
+                `;
+            }
+        }
+
+        // ==================== START ====================
+        init();
+    </script>
+</body>
+</html>
